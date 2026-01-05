@@ -21,10 +21,66 @@ if (-not ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdent
     exit
 }
 
-# Prompt for AD username
-$ADUser = Read-Host: "Enter AD Username"
+do {
+    # Prompt for AD username
+    Write-Host "`nAD User Quick Info Lookup" -ForegroundColor Cyan
+    Write-Host "========================================" -ForegroundColor Cyan
+    Write-Host "Example: jsmith, john.doe, jdoe`n" -ForegroundColor Gray
+    $ADUser = Read-Host "Enter AD Username"
 
-# Retrieve and display user info
-Get-ADUser -Identity $ADUser -Properties * |
-    Select-Object SamAccountName, ssn, Enabled, DisplayNamePrintable, Title, EmployeeID, LastLogonDate, PasswordLastSet, Mobile, Manager |
-    Format-List
+    # Validate input
+    if ([string]::IsNullOrWhiteSpace($ADUser)) {
+        Write-Host "Username is required" -ForegroundColor Red
+        continue
+    }
+
+    # Retrieve user info
+    try {
+        $user = Get-ADUser -Identity $ADUser -Properties * -ErrorAction Stop
+
+        # Account status header
+        Write-Host "`n========================================" -ForegroundColor Cyan
+        Write-Host "User Found: " -NoNewline -ForegroundColor Cyan
+        Write-Host $user.DisplayName -ForegroundColor Green
+        Write-Host "========================================" -ForegroundColor Cyan
+        Write-Host "Account Status: " -NoNewline
+        if ($user.Enabled) {
+            Write-Host "ENABLED" -ForegroundColor Green
+        } else {
+            Write-Host "DISABLED" -ForegroundColor Red
+        }
+        Write-Host ""
+
+        # Display organized user info
+        $userInfo = $user | Select-Object `
+            @{Name="Username"; Expression={$_.SamAccountName}},
+            @{Name="Display Name"; Expression={$_.DisplayName}},
+            @{Name="Email"; Expression={$_.EmailAddress}},
+            @{Name="Title"; Expression={$_.Title}},
+            @{Name="Department"; Expression={$_.Department}},
+            @{Name="Employee ID"; Expression={$_.EmployeeID}},
+            @{Name="Mobile"; Expression={$_.MobilePhone}},
+            @{Name="Office Phone"; Expression={$_.OfficePhone}},
+            @{Name="Manager"; Expression={$_.Manager}},
+            @{Name="Last Logon"; Expression={$_.LastLogonDate}},
+            @{Name="Password Last Set"; Expression={$_.PasswordLastSet}},
+            @{Name="Account Enabled"; Expression={$_.Enabled}},
+            @{Name="Account Locked"; Expression={$_.LockedOut}}
+
+        # Console output
+        $userInfo | Format-List
+
+        # GridView for easy copy/paste
+        $userInfo | Out-GridView -Title "AD User: $ADUser" -Wait
+
+    } catch [Microsoft.ActiveDirectory.Management.ADIdentityNotFoundException] {
+        Write-Host "`nUser '$ADUser' not found in Active Directory" -ForegroundColor Red
+    } catch {
+        Write-Host "`nError retrieving user: $_" -ForegroundColor Red
+    }
+
+    # Ask to continue
+    Write-Host ""
+    $continue = Read-Host "Lookup another user? (Y/N)"
+
+} while ($continue -eq 'Y' -or $continue -eq 'y')
